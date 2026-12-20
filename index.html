@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Fazzio 125 Service Log</title>
+<meta name="theme-color" content="#1b2f6e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--ink:#101828;--mut:#5b6678;--bg:#eef1f5;--card:#fff;--line:#d9dee7;--blue:#1b2f6e;--red:#d5202b;--amb:#b87400;--grn:#18794e}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+header{background:var(--blue);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 18px 18px}
+header small{opacity:.75;font-size:13px}
+.odo{font-size:46px;font-weight:800;letter-spacing:.02em;font-variant-numeric:tabular-nums;line-height:1.1}
+.odo span{font-size:18px;font-weight:600;opacity:.7;margin-left:6px}
+main{padding:14px;max-width:640px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
+h2{font-size:18px;margin:0 0 6px}h3{font-size:15px;margin:12px 0 4px}
+.mut{color:var(--mut);font-size:14px}
+.big{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums}
+.ok{color:var(--grn)}.soon{color:var(--amb)}.over{color:var(--red)}
+.bar{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin:8px 0}.bar i{display:block;height:100%;background:var(--grn)}
+.bar.soon i{background:var(--amb)}.bar.over i{background:var(--red)}
+ul.ck{margin:6px 0;padding-left:20px}ul.ck li{margin:2px 0}
+button,.btn{font:inherit;border:0;border-radius:8px;padding:11px 14px;background:var(--blue);color:#fff;font-weight:600;cursor:pointer}
+button.sec{background:#e4e8f0;color:var(--ink)}button.red{background:var(--red)}button.sm{padding:6px 10px;font-size:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.row>*{flex:1}
+label{display:block;font-size:14px;color:var(--mut);margin:10px 0 3px}
+input,select,textarea{font:inherit;width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.item{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)}.item:first-child{border-top:0}
+.item b{font-variant-numeric:tabular-nums}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;color:var(--mut);border-radius:0;padding:14px 0}nav button.on{color:var(--blue);box-shadow:inset 0 3px 0 var(--blue)}
+dialog{border:0;border-radius:12px;width:min(94vw,560px);max-height:90vh;padding:16px}dialog::backdrop{background:#0008}
+.jobs label{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:15px;margin:6px 0}.jobs input{width:auto}
+.empty{text-align:center;color:var(--mut);padding:18px 6px}
+@media(prefers-reduced-motion:no-preference){.bar i{transition:width .4s}}
+</style></head><body>
+<header><small>Yamaha Fazzio 125 · odometer</small><div class="odo" id="odo"></div></header>
+<main id="main"></main>
+<nav id="nav"></nav>
+<dialog id="dlg"></dialog>
+<script>
+const K='fazzio-pm-v1',$=s=>document.querySelector(s);
+let S=JSON.parse(localStorage.getItem(K)||'null')||{odo:null,remind:200,cur:'MVR',svc:[],fuel:[],skip:[]};
+S.skip=S.skip||[];let tab='home';
+const save=()=>localStorage.setItem(K,JSON.stringify(S));
+const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>Math.round(n).toLocaleString('en'),uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5),today=()=>new Date().toISOString().slice(0,10);
+// Schedule from owner's manual ch.10: 500, 1000, 6000, 12000, 16000 km, then repeats from 1000 km after each 16000
+const msList=()=>{const a=[500,1000,6000,12000,16000];for(let k=1;k<=8;k++)[1000,6000,12000,16000].forEach(x=>a.push(16000*k+x));return a};
+const eOf=m=>m<=16000?m:m-16000*Math.floor((m-1)/16000);
+const ALL=['Diagnostic check with Yamaha tool','Battery voltage','Front and rear brake operation, fluid level, leaks','Unified brake cable free play','Fuel line, idle speed, exhaust leaks','Engine oil level and leaks','Engine oil strainer clean','Final drive oil leaks','Brake switches, lights, signals','Sidestand switch','Throttle grip free play'];
+const MID=['Tyres: tread, damage, pressure','Wheels and wheel bearings','Steering bearing play','Chassis fasteners tight','Brake hoses','Spark plug condition','Air check hose clean','V-belt case air filter clean','Front fork and shock leaks','Lubricate lever pivots, stands, cables'];
+const checklist=m=>{const e=eOf(m),l=[...ALL];if(e>=1000)l.push(...MID);if(e>=6000)l.push('V-belt wear check');if(e==6000||e==16000)l.push('Valve clearance (dealer)');return l};
+const JOBS=[{k:'oil',n:'Engine oil change',i:1000,f:500},{k:'gear',n:'Final drive oil change',i:6000,f:500},{k:'plug',n:'Spark plug replace',i:6000,f:6000},{k:'air',n:'Air filter element replace',i:6000,f:6000},{k:'fuel',n:'Fuel filter check/replace',i:12000,f:12000},{k:'grease',n:'Steering bearing grease',i:12000,f:12000},{k:'sheave',n:'V-belt secondary sheave lube',i:12000,f:12000},{k:'bchk',n:'V-belt check',i:4000,f:8000},{k:'belt',n:'V-belt replace',i:25000,f:25000}];
+const jobState=j=>{const l=S.svc.filter(s=>(s.jobs||[]).includes(j.k)).map(s=>+s.km);const due=l.length?Math.max(...l)+j.i:j.f;return{...j,due,rem:due-S.odo}};
+const nextMs=()=>{const d=new Set([...S.svc.map(s=>+s.ms),...S.skip]);return msList().find(m=>!d.has(m))};
+const prevMs=m=>{const l=msList(),i=l.indexOf(m);return i>0?l[i-1]:0};
+const st=r=>r<=0?'over':r<=S.remind?'soon':'ok';
+const txt=r=>r<=0?`${fmt(-r)} km overdue`:`${fmt(r)} km to go`;
+function head(){$('#odo').innerHTML=S.odo==null?'—':`${fmt(S.odo)}<span>km</span>`}
+function nav(){$('#nav').innerHTML=[['home','Next PM'],['svc','Services'],['fuel','Fuel'],['more','Data']].map(([k,n])=>`<button class="${tab==k?'on':''}" onclick="tab='${k}';render()">${n}</button>`).join('')}
+function setOdo(v){v=+v;if(!(v>=0)||v===S.odo&&v!==0)return;S.odo=Math.max(v,S.odo||0);save();render();alert_check()}
+function home(){
+ if(S.odo==null)return`<div class="card"><h2>Set your odometer</h2><p class="mut">Enter the current reading. The app counts km to each service from the Yamaha schedule.</p><label>Odometer (km)</label><input id="o0" type="number" inputmode="numeric" min="0"><div class="row"><button onclick="setOdo($('#o0').value||0)">Start tracking</button></div></div>`;
+ const m=nextMs(),p=prevMs(m),rem=m-S.odo,s=st(rem),pct=Math.max(0,Math.min(100,(S.odo-p)/(m-p)*100));
+ const jobs=JOBS.map(jobState).filter(j=>j.rem<=S.remind).sort((a,b)=>a.rem-b.rem);
+ return`<div class="card"><label style="margin-top:0">Update odometer (km)</label><div class="row" style="margin-top:0"><input id="o1" type="number" inputmode="numeric" value="${S.odo}"><button style="flex:0 0 auto" onclick="setOdo($('#o1').value)">Save</button></div></div>
+ <div class="card"><div class="mut">Next scheduled service</div><div class="big ${s}">${fmt(m)} km</div><div class="${s}"><b>${txt(rem)}</b></div><div class="bar ${s}"><i style="width:${pct}%"></i></div>
+ <h3>Checks at this service</h3><ul class="ck">${checklist(m).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>
+ <div class="row"><button onclick="svcForm(${m})">Log this service</button><button class="sec" onclick="skip(${m})">Skip</button></div></div>
+ <div class="card"><h2>Replacements due</h2>${jobs.length?jobs.map(j=>`<div class="item"><span>${esc(j.n)}<div class="mut">due at ${fmt(j.due)} km</div></span><b class="${st(j.rem)}">${txt(j.rem)}</b></div>`).join(''):'<div class="empty">Nothing due within '+S.remind+' km.</div>'}</div>`}
+function skip(m){if(confirm(`Skip the ${fmt(m)} km service? It will not appear in your history.`)){S.skip.push(m);save();render()}}
+function svcForm(m,id){const e=S.svc.find(x=>x.id==id)||{};m=e.ms||m||nextMs();const js=JOBS.map(jobState);
+ $('#dlg').innerHTML=`<h2>${id?'Edit':'Log'} service</h2><label>Schedule step</label><select id="f_ms">${msList().map(x=>`<option value="${x}" ${x==m?'selected':''}>${fmt(x)} km</option>`).join('')}</select>
+ <label>Date</label><input id="f_d" type="date" value="${e.date||today()}"><label>Odometer (km)</label><input id="f_km" type="number" inputmode="numeric" value="${e.km??S.odo??''}">
+ <label>Also done</label><div class="jobs">${js.map(j=>`<label><input type="checkbox" value="${j.k}" ${(id?(e.jobs||[]).includes(j.k):j.rem<=S.remind)?'checked':''}>${esc(j.n)}</label>`).join('')}</div>
+ <label>Cost (${esc(S.cur)})</label><input id="f_c" type="number" inputmode="decimal" value="${e.cost??''}"><label>Notes</label><textarea id="f_n" rows="3">${esc(e.notes||'')}</textarea>
+ <div class="row"><button onclick="saveSvc('${id||''}')">Save</button><button class="sec" onclick="$('#dlg').close()">Cancel</button></div>`;$('#dlg').showModal()}
+function saveSvc(id){const km=+$('#f_km').value;if(!(km>=0)||$('#f_km').value===''){alert('Enter the odometer reading.');return}
+ const r={id:id||uid(),ms:+$('#f_ms').value,date:$('#f_d').value,km,jobs:[...document.querySelectorAll('.jobs input:checked')].map(x=>x.value),cost:$('#f_c').value,notes:$('#f_n').value};
+ if(id)S.svc=S.svc.map(x=>x.id==id?r:x);else S.svc.push(r);S.odo=Math.max(S.odo||0,km);save();$('#dlg').close();render()}
+function svcTab(){const l=[...S.svc].sort((a,b)=>b.km-a.km);const tot=l.reduce((a,x)=>a+(+x.cost||0),0);
+ return`<div class="row" style="margin:0 0 12px"><button onclick="svcForm()">Log service</button></div><div class="card">${l.length?l.map(x=>`<div class="item"><span><b>${fmt(x.ms)} km service</b><div class="mut">${esc(x.date)} · at ${fmt(x.km)} km${x.cost?` · ${esc(S.cur)} ${esc(x.cost)}`:''}</div>${x.jobs?.length?`<div class="mut">${x.jobs.map(k=>esc(JOBS.find(j=>j.k==k)?.n||k)).join(', ')}</div>`:''}${x.notes?`<div>${esc(x.notes)}</div>`:''}</span><span><button class="sm sec" onclick="svcForm(0,'${x.id}')">Edit</button> <button class="sm sec" onclick="del('svc','${x.id}')">Delete</button></span></div>`).join('')+`<div class="item"><span>Total spent</span><b>${esc(S.cur)} ${fmt(tot)}</b></div>`:'<div class="empty">No services logged yet.</div>'}</div>`}
+function fuelForm(){$('#dlg').innerHTML=`<h2>Add fill-up</h2><label>Date</label><input id="u_d" type="date" value="${today()}"><label>Odometer (km)</label><input id="u_km" type="number" inputmode="numeric" value="${S.odo??''}"><label>Litres</label><input id="u_l" type="number" step="0.01" inputmode="decimal"><label>Cost (${esc(S.cur)})</label><input id="u_c" type="number" step="0.01" inputmode="decimal"><div class="row"><button onclick="saveFuel()">Save</button><button class="sec" onclick="$('#dlg').close()">Cancel</button></div>`;$('#dlg').showModal()}
+function saveFuel(){const km=+$('#u_km').value,l=+$('#u_l').value;if(!(km>0&&l>0)){alert('Enter odometer and litres.');return}
+ S.fuel.push({id:uid(),date:$('#u_d').value,km,l,cost:$('#u_c').value});S.odo=Math.max(S.odo||0,km);save();$('#dlg').close();render()}
+function fuelTab(){const a=[...S.fuel].sort((x,y)=>x.km-y.km),eff={};a.forEach((x,i)=>{if(i&&x.km>a[i-1].km)eff[x.id]=(x.km-a[i-1].km)/x.l});
+ const v=Object.values(eff),avg=v.length?v.reduce((p,c)=>p+c,0)/v.length:0;
+ return`<div class="row" style="margin:0 0 12px"><button onclick="fuelForm()">Add fill-up</button></div><div class="card">${avg?`<div class="item"><span>Average (full-tank fills)</span><b>${avg.toFixed(1)} km/L</b></div>`:''}${a.length?[...a].reverse().map(x=>`<div class="item"><span><b>${esc(x.date)}</b><div class="mut">${fmt(x.km)} km · ${x.l} L${x.cost?` · ${esc(S.cur)} ${esc(x.cost)}`:''}${eff[x.id]?` · ${eff[x.id].toFixed(1)} km/L`:''}</div></span><button class="sm sec" onclick="del('fuel','${x.id}')">Delete</button></div>`).join(''):'<div class="empty">No fill-ups yet. Fill the tank each time for correct km/L.</div>'}</div>`}
+function del(k,id){if(confirm('Delete this entry?')){S[k]=S[k].filter(x=>x.id!=id);save();render()}}
+function more(){const n='Notification' in window?Notification.permission:'unsupported';
+ return`<div class="card"><h2>Reminders</h2><label>Remind me this many km before a service</label><input type="number" inputmode="numeric" value="${S.remind}" onchange="S.remind=Math.max(0,+this.value||0);save();render()">
+ <label>Currency label</label><input value="${esc(S.cur)}" onchange="S.cur=this.value;save()">
+ <div class="row"><button class="sec" onclick="askN()">${n=='granted'?'Notifications on':'Enable notifications'}</button></div><p class="mut">Alerts appear when you open the app or save a new odometer reading. A web app cannot ring in the background on its own.</p></div>
+ <div class="card"><h2>Backup</h2><p class="mut">Data lives only on this phone. Export a backup regularly.</p><div class="row"><button onclick="exp()">Export backup (JSON)</button><button class="sec" onclick="csv()">Export CSV</button></div><label>Restore from backup</label><input type="file" accept="application/json" onchange="imp(this.files[0])"></div>
+ <div class="card"><h2>Warranty notes</h2><p class="mut">Booklet: 1 year or 12,000 km, whichever is earlier. All periodic services must be done at a Yamaha Service Centre and recorded, or the warranty is void. Brake fluid (2 yr), brake hoses (4 yr) and battery check (3 months) are time-based and not tracked here.</p></div>
+ <div class="card"><button class="red" onclick="if(confirm('Erase all data on this phone?')){localStorage.removeItem(K);location.reload()}">Erase all data</button></div>`}
+function dl(name,type,data){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click()}
+const exp=()=>dl(`fazzio-backup-${today()}.json`,'application/json',JSON.stringify(S,null,1));
+function csv(){const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const r=[['type','date','km','detail','cost','notes'],...S.svc.map(x=>['service',x.date,x.km,x.ms+' km step; '+(x.jobs||[]).join('+'),x.cost,x.notes]),...S.fuel.map(x=>['fuel',x.date,x.km,x.l+' L',x.cost,''])];dl(`fazzio-log-${today()}.csv`,'text/csv',r.map(a=>a.map(q).join(',')).join('\n'))}
+function imp(f){if(!f)return;f.text().then(t=>{try{const d=JSON.parse(t);if(!Array.isArray(d.svc)||!Array.isArray(d.fuel))throw 0;if(confirm('Replace current data with this backup?')){S={skip:[],remind:200,cur:'MVR',...d};save();render()}}catch(e){alert('That file is not a valid backup.')}})}
+function askN(){if('Notification' in window)Notification.requestPermission().then(()=>{render();alert_check()})}
+function alert_check(){if(S.odo==null)return;const m=nextMs(),r=m-S.odo;if(r>S.remind)return;const key=m+':'+st(r);if(S.last===key)return;S.last=key;save();
+ const msg=r<=0?`Fazzio ${fmt(m)} km service is overdue by ${fmt(-r)} km.`:`Fazzio service due in ${fmt(r)} km (at ${fmt(m)} km).`;
+ if('Notification' in window&&Notification.permission==='granted'){navigator.serviceWorker?.ready.then(g=>g.showNotification('Service reminder',{body:msg,icon:'icon-192.png'})).catch(()=>new Notification('Service reminder',{body:msg}))}}
+function render(){head();nav();$('#main').innerHTML={home,svc:svcTab,fuel:fuelTab,more}[tab]()}
+render();alert_check();
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js');
+</script></body></html>
